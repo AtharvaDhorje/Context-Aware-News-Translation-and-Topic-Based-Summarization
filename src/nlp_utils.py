@@ -375,10 +375,49 @@ def _chunk_by_chars(text, max_chars=1500):
     return chunks
 
 
+_CJK_CHAR_RE = re.compile(r"[\u3040-\u30FF\u4E00-\u9FFF]")
+
+
+def _count_units(text):
+    """
+    Count word-equivalent units across BOTH spaced scripts (Latin/Devanagari/Arabic/Cyrillic)
+    and unspaced CJK scripts (Chinese/Japanese) so summarization & stats work in all languages.
+    """
+    if not text:
+        return 0
+    cjk_chars = len(_CJK_CHAR_RE.findall(text))
+    non_cjk = _CJK_CHAR_RE.sub(" ", text)
+    spaced_words = len(non_cjk.split())
+    # Roughly ~2 CJK characters equal 1 English word
+    cjk_word_equiv = math.ceil(cjk_chars / 2.0) if cjk_chars > 0 else 0
+    return spaced_words + cjk_word_equiv
+
+
+def _truncate_to_units(text, max_units):
+    """Safely truncate text to max_units for both spaced and CJK scripts."""
+    if _count_units(text) <= max_units:
+        return text
+    cjk_chars = len(_CJK_CHAR_RE.findall(text))
+    if cjk_chars > len(text) * 0.35:
+        # CJK-dominant text: truncate by character budget (~2 chars per unit)
+        char_budget = max(12, int(max_units * 2))
+        return text[:char_budget].rstrip("，、；：,;:") + "..."
+    words = text.split()
+    return " ".join(words[:max_units]).rstrip(",;:") + "..."
+
+
 def _extract_content_tokens(text):
-    """Extract lowercase content tokens (Unicode-aware, stopwords removed)."""
-    raw_tokens = re.findall(r"[^\W\d_]{2,}", text.lower(), re.UNICODE)
-    return [tok for tok in raw_tokens if tok not in STOPWORDS]
+    """Extract lowercase content tokens (Unicode-aware, CJK bigrams supported, stopwords removed)."""
+    tokens = []
+    # 1. CJK character bigrams so Chinese/Japanese TF-IDF & similarity work accurately
+    for run in re.findall(r"[\u3040-\u30FF\u4E00-\u9FFF]{2,}", text):
+        for i in range(len(run) - 1):
+            tokens.append(run[i : i + 2])
+    # 2. Spaced-script words (strip CJK first so clauses don't merge into mega-tokens)
+    non_cjk = _CJK_CHAR_RE.sub(" ", text.lower())
+    raw_tokens = re.findall(r"[^\W\d_]{2,}", non_cjk, re.UNICODE)
+    tokens.extend(tok for tok in raw_tokens if tok not in STOPWORDS)
+    return tokens
 
 
 def detect_topic(text):
@@ -445,7 +484,29 @@ def _sentence_similarity(tokens_a, tokens_b):
     return inter / math.sqrt(len(set_a) * len(set_b))
 
 
-def _score_sentences(sentences, topic=None):
+def _compute_topic_boosts(sentences, topic=None):
+    """Compute per-sentence topic-focus multipliers."""
+    kw_weights = TOPIC_KEYWORDS.get((topic or "").lower(), {})
+    boosts = []
+    for sent in sentences:
+        topic_boost = 1.0
+        if kw_weights:
+            sent_lower = sent.lower()
+            topic_hits = sum(
+                w
+                for kw, w in kw_weights.items()
+                if re.search(r"\b" + re.escape(kw) + r"\b", sent_lower)
+            )
+            if topic_hits > 0:
+                topic_boost = 1.0 + min(1.5, 0.35 * math.log(1.0 + topic_hits))
+        elif topic and topic.lower() not in ("auto", "general"):
+            if re.search(r"\b" + re.escape(topic.lower()) + r"\b", sent.lower()):
+                topic_boost = 1.8
+        boosts.append(topic_boost)
+    return boosts
+
+
+def _score_sentences(sentences, topic=None, external_topic_boosts=None):
     """Score sentences via TF-IDF frequency + centrality + topic relevance + news lead bias."""
     n = len(sentences)
     if n == 0:
@@ -476,11 +537,15 @@ def _score_sentences(sentences, topic=None):
                 centrality[i] += sim
                 centrality[j] += sim
 
-    kw_weights = TOPIC_KEYWORDS.get((topic or "").lower(), {})
+    topic_boosts = (
+        external_topic_boosts
+        if (external_topic_boosts and len(external_topic_boosts) == n)
+        else _compute_topic_boosts(sentences, topic=topic)
+    )
 
     scores = []
     for idx, (sent, toks) in enumerate(zip(sentences, sent_tokens)):
-        word_count = len(sent.split())
+        word_count = _count_units(sent)
         if word_count == 0:
             scores.append(0.0)
             continue
@@ -510,26 +575,10 @@ def _score_sentences(sentences, topic=None):
         salience_boost = 1.0
         if re.search(r"\b\d+(?:[.,]\d+)?%?\b", sent):
             salience_boost += 0.12
-        if '"' in sent or "“" in sent:
+        if '"' in sent or "“" in sent or "「" in sent:
             salience_boost += 0.08
 
-        # Topic-focus relevance boost
-        topic_boost = 1.0
-        if kw_weights:
-            sent_lower = sent.lower()
-            topic_hits = sum(
-                w
-                for kw, w in kw_weights.items()
-                if re.search(r"\b" + re.escape(kw) + r"\b", sent_lower)
-            )
-            if topic_hits > 0:
-                topic_boost = 1.0 + min(1.5, 0.35 * math.log(1.0 + topic_hits))
-        elif topic and topic.lower() not in ("auto", "general"):
-            # Custom topic word not in built-in dict
-            if re.search(r"\b" + re.escape(topic.lower()) + r"\b", sent.lower()):
-                topic_boost = 1.8
-
-        total = (tfidf_score + 0.35 * centrality[idx]) * length_factor * pos_boost * salience_boost * topic_boost
+        total = (tfidf_score + 0.35 * centrality[idx]) * length_factor * pos_boost * salience_boost * topic_boosts[idx]
         scores.append(total)
 
     return scores
@@ -542,7 +591,7 @@ def _select_diverse_sentences(sentences, scores, max_sentences, max_words):
         return ""
     if n <= max_sentences:
         joined = " ".join(sentences)
-        if len(joined.split()) <= max_words:
+        if _count_units(joined) <= max_words:
             return joined
 
     sent_tokens = [_extract_content_tokens(s) for s in sentences]
@@ -555,7 +604,7 @@ def _select_diverse_sentences(sentences, scores, max_sentences, max_words):
         if len(selected) >= max_sentences:
             break
         candidate = sentences[idx]
-        cand_words = len(candidate.split())
+        cand_words = _count_units(candidate)
 
         # Skip near-duplicate sentences
         is_redundant = any(
@@ -578,14 +627,10 @@ def _select_diverse_sentences(sentences, scores, max_sentences, max_words):
     selected.sort()
     summary = " ".join(sentences[i] for i in selected).strip()
 
-    # Final safety clamp if a single sentence exceeded max_words
-    words = summary.split()
-    if len(words) > max_words:
-        summary = " ".join(words[:max_words]).rstrip(",;:") + "..."
-    return summary
+    return _truncate_to_units(summary, max_words)
 
 
-def summarize_text(text, topic=None, min_length=30, max_length=180):
+def summarize_text(text, topic=None, min_length=30, max_length=180, external_topic_boosts=None):
     """Generate a coherent, topic-focused summary that works under any condition."""
     cleaned = clean_text(text)
     if not cleaned:
@@ -593,44 +638,46 @@ def summarize_text(text, topic=None, min_length=30, max_length=180):
 
     sentences = tokenize_sentences(cleaned)
     if len(sentences) <= 2:
-        return cleaned
+        return _truncate_to_units(cleaned, max_length)
 
     target_count = max(3, min(6, int(round(len(sentences) * 0.35))))
-    scores = _score_sentences(sentences, topic=topic)
+    scores = _score_sentences(sentences, topic=topic, external_topic_boosts=external_topic_boosts)
     return _select_diverse_sentences(sentences, scores, max_sentences=target_count, max_words=max_length)
 
 
 def short_summary(text, topic=None, max_words=55):
-    """Generate a concise 1-2 sentence executive brief."""
+    """Generate a concise 1-2 sentence executive brief (shorter than full summary)."""
     cleaned = clean_text(text)
     if not cleaned:
         return ""
 
     sentences = tokenize_sentences(cleaned)
     if len(sentences) == 1:
-        words = cleaned.split()
-        if len(words) > max_words:
-            return " ".join(words[:max_words]).rstrip(",;:") + "..."
-        return cleaned
+        return _truncate_to_units(cleaned, max_words)
+    if len(sentences) == 2:
+        scores = _score_sentences(sentences, topic=topic)
+        best_idx = 0 if scores[0] >= scores[1] else 1
+        return _truncate_to_units(sentences[best_idx], max_words)
 
     scores = _score_sentences(sentences, topic=topic)
     return _select_diverse_sentences(sentences, scores, max_sentences=2, max_words=max_words)
 
 
 def extract_keywords(summary, top_n=8):
-    """Extract meaningful, stopword-filtered keywords & proper nouns from text."""
+    """Extract meaningful, stopword-filtered keywords & proper nouns (Unicode + CJK safe)."""
     cleaned = clean_text(summary)
     if not cleaned:
         return []
 
-    # Score words: boost acronyms/proper nouns (e.g., AI, GDP, NASA) and content words
     word_scores = Counter()
     display_forms = {}
 
-    for match in re.finditer(r"[^\W\d_]+", cleaned, re.UNICODE):
+    # Handle spaced-script tokens (strip CJK runs so unspaced clauses don't become mega-keywords)
+    non_cjk = _CJK_CHAR_RE.sub(" ", cleaned)
+    for match in re.finditer(r"[^\W\d_]+", non_cjk, re.UNICODE):
         raw = match.group(0)
         low = raw.lower()
-        if low in STOPWORDS:
+        if low in STOPWORDS or len(raw) > 30:
             continue
         is_acronym = raw.isupper() and 2 <= len(raw) <= 6
         is_proper = raw[0].isupper() and len(raw) >= 3
@@ -646,9 +693,17 @@ def extract_keywords(summary, top_n=8):
             weight = 1.15
 
         word_scores[low] += weight
-        # Prefer acronym / capitalized form if seen consistently
         if low not in display_forms or is_acronym:
             display_forms[low] = raw if is_acronym else low
+
+    # Fallback / supplement with CJK 2-char key terms when text is primarily Chinese/Japanese
+    if len(word_scores) < top_n:
+        for run in re.findall(r"[\u3040-\u30FF\u4E00-\u9FFF]{2,}", cleaned):
+            for i in range(0, len(run) - 1, 2):
+                gram = run[i : i + 2]
+                if len(gram) == 2:
+                    word_scores[gram] += 1.0
+                    display_forms[gram] = gram
 
     ranked = sorted(word_scores.items(), key=lambda kv: (-kv[1], kv[0]))
     return [display_forms[w] for w, _ in ranked[:top_n]]
@@ -816,31 +871,31 @@ def translate_text_with_status(text, target_language="fr", source_language=None)
 
     # Skip network calls if explicitly forced into offline mode (useful for tests/airgapped envs)
     if os.environ.get("NLP_OFFLINE_MODE", "").lower() not in ("1", "true", "yes"):
-        # Tier 2: GoogleTranslator (deep-translator)
+        # Tier 2: googletrans (primary online — verified fast & reliable across all 11 languages)
         try:
-            g_out = _translate_via_google_deep(cleaned, tgt)
-            if g_out:
-                result = (g_out, "ok")
+            gt_out = _translate_via_googletrans(cleaned, tgt)
+            if gt_out:
+                result = (gt_out, "ok")
                 _cache_set(_translation_cache, cache_key, result, _TRANSLATION_CACHE_MAX)
                 return result
         except Exception:
             pass
 
-        # Tier 3: MyMemoryTranslator
+        # Tier 3: GoogleTranslator (deep-translator fallback)
+        try:
+            g_out = _translate_via_google_deep(cleaned, tgt)
+            if g_out:
+                result = (g_out, "ok_fallback")
+                _cache_set(_translation_cache, cache_key, result, _TRANSLATION_CACHE_MAX)
+                return result
+        except Exception:
+            pass
+
+        # Tier 4: MyMemoryTranslator (secondary fallback)
         try:
             mm_out = _translate_via_mymemory(cleaned, src, tgt)
             if mm_out:
                 result = (mm_out, "ok_fallback")
-                _cache_set(_translation_cache, cache_key, result, _TRANSLATION_CACHE_MAX)
-                return result
-        except Exception:
-            pass
-
-        # Tier 4: googletrans
-        try:
-            gt_out = _translate_via_googletrans(cleaned, tgt)
-            if gt_out:
-                result = (gt_out, "ok_fallback")
                 _cache_set(_translation_cache, cache_key, result, _TRANSLATION_CACHE_MAX)
                 return result
         except Exception:
@@ -1352,6 +1407,10 @@ def check_plagiarism(text, source_label=None, ai_detection=None):
     matched_sources = []
     if shingles and len(words) >= 15:
         for prev_hash, entry in _article_history.items():
+            # Do not flag identical re-submission of the exact same article as self-plagiarism
+            # (e.g., when a user tests the same article in French, then Hindi, then Chinese)
+            if prev_hash == text_hash:
+                continue
             prev_shingles = entry["shingles"]
             if not prev_shingles:
                 continue
@@ -1363,7 +1422,11 @@ def check_plagiarism(text, source_label=None, ai_detection=None):
                 if label and label not in matched_sources:
                     matched_sources.append(label)
 
-    label = source_label if source_label else f"Previously processed article (#{text_hash[:6]})"
+    existing = _article_history.get(text_hash)
+    if existing and existing.get("label") and not source_label:
+        label = existing["label"]
+    else:
+        label = source_label if source_label else f"Previously processed article (#{text_hash[:6]})"
     _cache_set(
         _article_history,
         text_hash,
@@ -1463,11 +1526,13 @@ def process_news(text, target_language="fr", topic=None, translate_stage="after"
     full_for_translation = cleaned
     full_truncated = False
     if len(full_for_translation) > 6000:
-        full_for_translation = full_for_translation[:6000].rsplit(" ", 1)[0]
+        sliced = full_for_translation[:6000]
+        full_for_translation = sliced.rsplit(" ", 1)[0] if " " in sliced[100:] else sliced
         full_truncated = True
 
     # Prepare English working text when source is non-English
     english_text = cleaned
+    en_status = "same_language"
     if source_lang != "en":
         en_candidate, en_status = translate_text_with_status(
             full_for_translation, target_language="en", source_language=source_lang
@@ -1484,7 +1549,18 @@ def process_news(text, target_language="fr", topic=None, translate_stage="after"
     brief_summary = short_summary(english_text, topic=detected_topic)
     keywords = extract_keywords(en_summary or english_text, top_n=8)
 
-    if stage == "before":
+    # Non-English -> English special case: reuse already-translated English copy & keep true status
+    if target_lang == "en" and source_lang != "en":
+        if en_status == "offline_fallback":
+            translated_full, trans_status = translate_text_with_status(
+                full_for_translation, target_language="en", source_language=source_lang
+            )
+            translated_summary = translated_full
+        else:
+            translated_full = english_text
+            translated_summary = en_summary
+            trans_status = en_status
+    elif stage == "before":
         # Translate article FIRST, then summarize directly in the target language
         translated_full, trans_status = translate_text_with_status(
             full_for_translation, target_language=target_lang, source_language=source_lang
@@ -1492,11 +1568,23 @@ def process_news(text, target_language="fr", topic=None, translate_stage="after"
         if trans_status == "offline_fallback":
             translated_summary = translated_full
         else:
-            translated_summary = summarize_text(translated_full, topic=detected_topic)
+            # Align English topic boosts onto translated sentences when counts match
+            en_sents = tokenize_sentences(english_text)
+            tr_sents = tokenize_sentences(translated_full)
+            aligned_boosts = (
+                _compute_topic_boosts(en_sents, topic=detected_topic)
+                if len(en_sents) == len(tr_sents) and len(tr_sents) > 0
+                else None
+            )
+            translated_summary = summarize_text(
+                translated_full, topic=detected_topic, external_topic_boosts=aligned_boosts
+            )
     else:
         # Default ('after'): Summarize first with topic focus, then translate
         translated_summary, trans_status = translate_text_with_status(
-            en_summary, target_language=target_lang, source_language="en" if english_text != cleaned else source_lang
+            en_summary,
+            target_language=target_lang,
+            source_language="en" if (source_lang == "en" or en_status != "offline_fallback") else source_lang,
         )
         # If the article is already short (same as summary), reuse translated_summary to save time
         if full_for_translation.strip() == en_summary.strip() and source_lang == "en":
@@ -1515,8 +1603,8 @@ def process_news(text, target_language="fr", topic=None, translate_stage="after"
     ai_detection = detect_ai_content(text, english_text=english_text)
     plagiarism = check_plagiarism(text, source_label=source_url, ai_detection=ai_detection)
 
-    orig_words = len(cleaned.split())
-    sum_words = len(en_summary.split())
+    orig_words = _count_units(cleaned)
+    sum_words = _count_units(en_summary)
     compression = round((1 - (sum_words / orig_words)) * 100) if orig_words > 0 else 0
     compression = max(0, min(99, compression))
 

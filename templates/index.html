@@ -41,30 +41,37 @@
                         <div class="col-md-6 mb-3">
                             <label for="target_lang" class="form-label fw-semibold"><i class="bi bi-translate"></i> Target Language</label>
                             <select class="form-select rounded-pill" id="target_lang" name="target_lang">
-                                <option value="fr" selected>French (FR)</option>
-                                <option value="es">Spanish (ES)</option>
-                                <option value="de">German (DE)</option>
-                                <option value="it">Italian (IT)</option>
-                                <option value="hi">Hindi (HI)</option>
-                                <option value="zh">Chinese (ZH)</option>
-                                <option value="en">English (EN)</option>
-                                <option value="pt">Portuguese (PT)</option>
-                                <option value="ja">Japanese (JA)</option>
-                                <option value="ar">Arabic (AR)</option>
-                                <option value="ru">Russian (RU)</option>
+                                {% if languages %}
+                                    {% for code, info in languages.items() %}
+                                        <option value="{{ code }}" {% if code == 'fr' %}selected{% endif %}>{{ info[0] }} ({{ code|upper }})</option>
+                                    {% endfor %}
+                                {% else %}
+                                    <option value="fr" selected>French (FR)</option>
+                                    <option value="es">Spanish (ES)</option>
+                                    <option value="de">German (DE)</option>
+                                    <option value="it">Italian (IT)</option>
+                                    <option value="hi">Hindi (HI)</option>
+                                    <option value="zh">Chinese (ZH)</option>
+                                    <option value="en">English (EN)</option>
+                                {% endif %}
                             </select>
                         </div>
                         <div class="col-md-6 mb-3">
                             <label for="topic" class="form-label fw-semibold"><i class="bi bi-lightbulb"></i> Topic Focus</label>
                             <select class="form-select rounded-pill" id="topic" name="topic">
                                 <option value="auto" selected>Auto-Detect</option>
-                                <option value="politics">Politics</option>
-                                <option value="sports">Sports</option>
-                                <option value="finance">Finance</option>
-                                <option value="technology">Technology</option>
-                                <option value="science">Science</option>
-                                <option value="health">Health</option>
-                                <option value="entertainment">Entertainment</option>
+                                {% if topics %}
+                                    {% for t in topics %}
+                                        {% if t != 'general' %}
+                                            <option value="{{ t }}">{{ t|capitalize }}</option>
+                                        {% endif %}
+                                    {% endfor %}
+                                {% else %}
+                                    <option value="politics">Politics</option>
+                                    <option value="sports">Sports</option>
+                                    <option value="finance">Finance</option>
+                                    <option value="technology">Technology</option>
+                                {% endif %}
                             </select>
                         </div>
                     </div>
@@ -112,10 +119,16 @@
 
     const form = document.getElementById('nlpForm');
     const submitBtn = document.getElementById('submitBtn');
+    const defaultBtnHtml = '<i class="bi bi-play-circle"></i> Process Article';
     if (form && submitBtn) {
         form.addEventListener('submit', function() {
             submitBtn.disabled = true;
             submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> Processing Article...';
+        });
+        // Reset button if user returns via browser Back button (bfcache)
+        window.addEventListener('pageshow', function() {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = defaultBtnHtml;
         });
     }
 })();

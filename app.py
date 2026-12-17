@@ -188,12 +188,16 @@ def index():
 
         # Priority 1: URL input
         if url:
-            fetched_text, fetch_error, article_title = fetch_article_from_url(url)
+            normalized_url, norm_err = normalize_url(url)
+            if norm_err:
+                flash(norm_err, "danger")
+                return redirect(url_for("index"))
+            fetched_text, fetch_error, article_title = fetch_article_from_url(normalized_url)
             if fetch_error:
                 flash(fetch_error, "danger")
                 return redirect(url_for("index"))
             text = fetched_text
-            source_url = url
+            source_url = normalized_url
         # Priority 2: File upload
         elif file and file.filename:
             if not allowed_file(file.filename):
@@ -283,21 +287,27 @@ def process():
     source_url = None
 
     if url:
-        fetched_text, fetch_error, article_title = fetch_article_from_url(url)
+        normalized_url, norm_err = normalize_url(url)
+        if norm_err:
+            return jsonify({"status": "error", "error": norm_err}), 400
+        fetched_text, fetch_error, article_title = fetch_article_from_url(normalized_url)
         if fetch_error:
             return jsonify({"status": "error", "error": fetch_error}), 400
         text = fetched_text
-        source_url = url
+        source_url = normalized_url
     elif not text:
         return jsonify({"status": "error", "error": "Provide 'text' or 'url' in the request payload."}), 400
 
-    result = process_news(
-        text,
-        target_language=target_lang,
-        topic=None if topic == "auto" else topic,
-        translate_stage=translate_stage,
-        source_url=source_url,
-    )
+    try:
+        result = process_news(
+            text,
+            target_language=target_lang,
+            topic=None if topic == "auto" else topic,
+            translate_stage=translate_stage,
+            source_url=source_url,
+        )
+    except Exception as exc:
+        return jsonify({"status": "error", "error": f"Processing failed: {exc}"}), 500
     return jsonify({"status": "ok", "article_title": article_title, **result})
 
 

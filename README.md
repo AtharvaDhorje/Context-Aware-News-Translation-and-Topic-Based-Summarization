@@ -6,7 +6,7 @@
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-3.x-000000?logo=flask&logoColor=white)
 ![Deployed on Vercel](https://img.shields.io/badge/Deployed%20on-Vercel%20Fluid%20Compute-000000?logo=vercel&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-18%20Passing-22c55e)
+![Tests](https://img.shields.io/badge/Tests-22%20Passing-22c55e)
 ![License](https://img.shields.io/badge/License-MIT-blue)
 
 A production-ready, fault-tolerant Natural Language Processing (NLP) web application built with **Flask** and **Python** that ingests news articles from live URLs, pasted text, or uploaded documents, and performs **topic-aware summarization**, **multi-language translation** (before or after summarization), **keyword extraction**, **AI-generated content detection**, and **live web plagiarism & originality verification**.
@@ -130,7 +130,7 @@ NLPA-Project---Context-Aware-News-Translation-and-Topic-Based-Summarization/
 │   └── static/
 │       └── style.css             # Vercel CDN static asset mirror
 ├── tests/
-│   └── test_app.py               # 18 automated unit & edge-case tests
+│   └── test_app.py               # 22 automated unit & edge-case tests
 ├── requirements.txt              # Lightweight production dependencies (<40 MB)
 ├── requirements-optional-hf.txt  # Optional local HuggingFace MarianMT dependencies
 ├── vercel.json                   # Vercel Fluid Compute Flask configuration

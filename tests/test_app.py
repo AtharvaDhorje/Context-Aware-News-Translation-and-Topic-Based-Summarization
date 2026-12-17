@@ -134,11 +134,18 @@ class TestNLPNewsApp(unittest.TestCase):
         self.assertTrue(res_rep["plagiarized"])
         self.assertLess(res_rep["originality_score"], 70.0)
 
+        # Identical re-submission (e.g. re-translating the same article to another language)
+        # must NOT falsely self-plagiarize.
         first = nlp_utils.check_plagiarism(SAMPLE_TECH, source_label="https://news.test/tech-1")
         self.assertFalse(first["plagiarized"])
-        second = nlp_utils.check_plagiarism(SAMPLE_TECH)
-        self.assertTrue(second["plagiarized"])
-        self.assertIn("https://news.test/tech-1", second["sources"])
+        same_again = nlp_utils.check_plagiarism(SAMPLE_TECH)
+        self.assertFalse(same_again["plagiarized"])
+
+        # A distinct article that heavily copies from the previous article MUST trigger overlap.
+        copied_variant = SAMPLE_TECH + " Additional closing note added by another author."
+        variant_check = nlp_utils.check_plagiarism(copied_variant)
+        self.assertTrue(variant_check["plagiarized"])
+        self.assertIn("https://news.test/tech-1", variant_check["sources"])
 
     def test_file_uploads_various_encodings_and_types(self):
         # Windows-1252 encoded file with smart quotes and em-dash
@@ -218,12 +225,64 @@ class TestNLPNewsApp(unittest.TestCase):
 
     def test_mocked_online_translation_pipeline(self):
         os.environ["NLP_OFFLINE_MODE"] = "0"
-        with patch("src.nlp_utils._translate_via_google_deep", return_value="Résumé traduit en français."), \
+        with patch("src.nlp_utils._translate_via_googletrans", return_value="Résumé traduit en français."), \
              patch("src.nlp_utils._check_wikipedia_web_overlap", return_value=(0.0, [], True)):
             result = nlp_utils.process_news(SAMPLE_TECH, target_language="fr", translate_stage="after")
             self.assertEqual(result["translation_status"], "ok")
             self.assertEqual(result["translated_summary"], "Résumé traduit en français.")
             self.assertEqual(result["translated"], "Résumé traduit en français.")
+
+    def test_non_english_to_english_status_not_same_language(self):
+        os.environ["NLP_OFFLINE_MODE"] = "0"
+        hindi_article = "भारत की अर्थव्यवस्था ने इस तिमाही में मजबूत वृद्धि दर्ज की है। केंद्रीय बैंक ने ब्याज दरें स्थिर रखी हैं।"
+        with patch(
+            "src.nlp_utils._translate_via_googletrans",
+            return_value="India's economy recorded strong growth this quarter. The central bank kept interest rates steady.",
+        ), patch("src.nlp_utils._check_wikipedia_web_overlap", return_value=(0.0, [], True)):
+            result = nlp_utils.process_news(hindi_article, target_language="en", translate_stage="after")
+            self.assertEqual(result["source_language"], "hi")
+            self.assertEqual(result["target_language"], "en")
+            self.assertEqual(result["translation_status"], "ok")
+            self.assertIn("economy", result["translated_summary"].lower())
+
+    def test_cjk_summarization_stats_and_keywords(self):
+        zh_article = (
+            "全球半导体制造商周二宣布在节能人工智能芯片方面取得重大突破。"
+            "研究人员表示新型两纳米处理器可以将数据中心功耗降低百分之四十。"
+            "同时神经网络推理速度比上一代硬件提高了一倍以上。"
+            "多家云计算公司计划在下一季度开始大规模部署这种新服务器。"
+            "行业分析师预计这一创新将显著降低初创企业的模型训练成本。"
+            "网络安全工程师还在芯片底层内置了全新的硬件级加密防护机制。"
+        )
+        summary = nlp_utils.summarize_text(zh_article, max_length=60)
+        self.assertGreater(len(summary), 10)
+        self.assertLess(len(summary), len(zh_article))
+        self.assertGreater(nlp_utils._count_units(zh_article), 40)
+        kws = nlp_utils.extract_keywords(zh_article, top_n=6)
+        self.assertGreater(len(kws), 0)
+        self.assertTrue(all(len(k) <= 10 for k in kws))
+
+    def test_two_sentence_short_summary_is_shorter(self):
+        two_sents = (
+            "The central bank cut interest rates by 25 basis points after inflation eased to two percent. "
+            "Regional stock markets climbed modestly in afternoon trading."
+        )
+        full_sum = nlp_utils.summarize_text(two_sents, topic="finance")
+        brief = nlp_utils.short_summary(two_sents, topic="finance")
+        self.assertLess(len(brief), len(full_sum))
+
+    def test_url_open_source_link_is_normalized(self):
+        fake_resp = MagicMock()
+        fake_resp.status_code = 200
+        fake_resp.headers = {"Content-Type": "text/html; charset=utf-8"}
+        fake_resp.encoding = "utf-8"
+        fake_resp.text = "<html><head><title>Tech News</title></head><body><article><p>" + SAMPLE_TECH + "</p></article></body></html>"
+        fake_resp.raise_for_status = MagicMock()
+
+        with patch("app.requests.get", return_value=fake_resp):
+            resp = self.client.post("/", data={"url": "example.com/tech", "target_lang": "en"})
+            self.assertEqual(resp.status_code, 200)
+            self.assertIn(b'href="https://example.com/tech"', resp.data)
 
     def test_ai_detection_catches_chatgpt_with_citations_and_closing(self):
         chatgpt_digest = (
