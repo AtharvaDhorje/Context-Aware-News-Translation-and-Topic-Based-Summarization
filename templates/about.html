@@ -1,5 +1,31 @@
 {% extends 'base.html' %}
 
+{% block title %}About - NLP News App{% endblock %}
+
 {% block content %}
-    <h1>{% block title %} Welcome to your About page! {% endblock %}</h1>
+<div class="row justify-content-center py-4">
+    <div class="col-lg-8 col-md-10">
+        <div class="card shadow-lg border-0 stylish-card" style="background: linear-gradient(135deg, #f8fafc 0%, #e0e7ff 100%);">
+            <div class="card-header text-center py-4" style="background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);">
+                <h2 class="fw-bold text-white mb-1"><i class="bi bi-info-circle"></i> About NLP News App</h2>
+                <p class="text-white-50 mb-0">Context-Aware News Translation &amp; Topic-Based Summarization</p>
+            </div>
+            <div class="card-body p-4">
+                <p class="lead">
+                    NLP News App analyzes news articles from URLs, pasted text, or uploaded documents to detect topics, generate focused summaries, extract key terms, check text originality, and translate content across multiple languages.
+                </p>
+                <h5 class="fw-bold mt-4">Key Capabilities</h5>
+                <ul>
+                    <li><strong>Multiple Input Modes:</strong> Live web URL extraction, direct text input (any language), or file uploads (<code>.txt</code>, <code>.md</code>, <code>.csv</code>, <code>.html</code>).</li>
+                    <li><strong>Topic-Based Summarization:</strong> Automatically detects topics or focuses on your chosen domain using TF-IDF, sentence centrality, and topic relevance scoring.</li>
+                    <li><strong>Flexible Translation Pipeline:</strong> Translate either after summarization (faster &amp; concise) or before summarization (full-article translation first), with resilient multi-provider &amp; offline fallbacks.</li>
+                    <li><strong>Keywords &amp; Originality Check:</strong> Stopword-filtered keyword extraction and deterministic repetition/overlap analysis.</li>
+                </ul>
+                <div class="text-center mt-4">
+                    <a href="/" class="btn btn-primary rounded-pill px-4 py-2"><i class="bi bi-arrow-left"></i> Back to App</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

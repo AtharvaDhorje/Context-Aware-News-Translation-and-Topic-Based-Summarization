@@ -3,135 +3,254 @@
 {% block title %}Results - NLP News App{% endblock %}
 
 {% block content %}
-<div class="container py-5">
+<div class="container py-3">
     <div class="row justify-content-center">
-        <div class="col-xl-9 col-lg-11">
-            <div class="text-center mb-5">
-                <h1 class="fw-bold gradient-text display-4 mb-2">NLP News Results</h1>
-                <span class="badge rounded-pill bg-primary fs-5 px-4 py-2 shadow"><i class="bi bi-lightbulb"></i> Topic: {{ detected_topic|capitalize }}</span>
+        <div class="col-xl-10 col-lg-11">
+            <div class="text-center mb-4">
+                <h1 class="fw-bold gradient-text display-5 mb-2">NLP News Results</h1>
+                {% if article_title %}
+                    <p class="lead text-secondary mb-3">{{ article_title }}</p>
+                {% endif %}
+                <div class="d-flex flex-wrap justify-content-center gap-2">
+                    <span class="badge rounded-pill bg-primary fs-6 px-3 py-2 shadow-sm">
+                        <i class="bi bi-lightbulb"></i> Topic: {{ detected_topic|capitalize }}
+                    </span>
+                    <span class="badge rounded-pill bg-dark fs-6 px-3 py-2 shadow-sm">
+                        <i class="bi bi-translate"></i> {{ source_lang_display }} &rarr; {{ target_lang_display }}
+                    </span>
+                    <span class="badge rounded-pill bg-secondary fs-6 px-3 py-2 shadow-sm">
+                        <i class="bi bi-arrow-repeat"></i> Stage: {{ 'Translate Before Summary' if translate_stage == 'before' else 'Translate After Summary' }}
+                    </span>
+                    {% if stats %}
+                    <span class="badge rounded-pill bg-success fs-6 px-3 py-2 shadow-sm">
+                        <i class="bi bi-bar-chart"></i> {{ stats.original_words }} &rarr; {{ stats.summary_words }} words ({{ stats.compression_ratio }}% shorter)
+                    </span>
+                    {% endif %}
+                </div>
             </div>
+
+            {% if translation_status == 'offline_fallback' %}
+            <div class="alert alert-warning shadow-sm mb-4">
+                <i class="bi bi-wifi-off"></i>
+                <b>Offline Fallback Active:</b> External translation services are currently unreachable, so original text is preserved without errors. Summarization, topic detection, keyword extraction, and originality checks all ran locally.
+            </div>
+            {% elif translation_status == 'same_language' %}
+            <div class="alert alert-info shadow-sm mb-4">
+                <i class="bi bi-info-circle"></i>
+                The source article is already in <b>{{ target_lang_display }}</b>, so no translation was necessary.
+            </div>
+            {% endif %}
+
             <div class="row g-4 align-items-stretch">
                 <div class="col-md-12">
-                    <div class="card border-0 shadow-lg stylish-card mb-4" style="background: linear-gradient(90deg, #f8fafc 0%, #e0e7ff 100%);">
-                        <div class="card-header bg-light rounded-top-4" style="color: #333;">
-                            <h4 class="mb-0" style="color: #333;"><i class="bi bi-file-earmark-text"></i> Original (truncated)</h4>
+                    <div class="card border-0 shadow-lg stylish-card mb-2" style="background: linear-gradient(90deg, #f8fafc 0%, #e0e7ff 100%);">
+                        <div class="card-header bg-light rounded-top-4 d-flex justify-content-between align-items-center" style="color: #333;">
+                            <h5 class="mb-0" style="color: #333;"><i class="bi bi-file-earmark-text"></i> Original Article</h5>
+                            {% if source_url %}
+                                <a href="{{ source_url }}" target="_blank" rel="noopener noreferrer" class="small text-decoration-none">Open Source <i class="bi bi-box-arrow-up-right"></i></a>
+                            {% endif %}
                         </div>
                         <div class="card-body">
-                            <p class="text-muted">{{ original[:600] }}{% if original|length > 600 %}...{% endif %}</p>
+                            <p class="text-muted mb-0" style="white-space: pre-line;">{{ original[:800] }}{% if original|length > 800 %}...{% endif %}</p>
                         </div>
                     </div>
                 </div>
             </div>
-            <div class="row g-4 align-items-stretch">
+
+            <div class="row g-4 align-items-stretch mt-1">
                 <div class="col-md-6">
-                    <div class="card border-0 shadow-lg stylish-card mb-4" style="background: linear-gradient(120deg, #e0e7ff 60%, #f8fafc 100%);">
-                        <div class="card-header bg-success text-white rounded-top-4">
-                            <h4 class="mb-0"><i class="bi bi-clipboard-check"></i> English Summary</h4>
+                    <div class="card border-0 shadow-lg stylish-card h-100" style="background: linear-gradient(120deg, #e0e7ff 60%, #f8fafc 100%);">
+                        <div class="card-header bg-success text-white rounded-top-4 d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0"><i class="bi bi-clipboard-check"></i> English Summary</h5>
+                            <button type="button" class="btn btn-sm btn-light copy-btn" data-copy-target="en-summary-text"><i class="bi bi-clipboard"></i> Copy</button>
                         </div>
                         <div class="card-body">
-                            <p>{{ summary }}</p>
+                            <p id="en-summary-text" class="mb-0">{{ summary }}</p>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-6">
-                    <div class="card border-0 shadow-lg stylish-card mb-4" style="background: linear-gradient(120deg, #fffbe7 60%, #ffe7e7 100%);">
-                        <div class="card-header bg-warning text-dark rounded-top-4">
-                            <h4 class="mb-0"><i class="bi bi-translate"></i> Translated ({{ target_lang|upper }})</h4>
+                    <div class="card border-0 shadow-lg stylish-card h-100" style="background: linear-gradient(120deg, #e7fff7 60%, #e7eaff 100%);">
+                        <div class="card-header bg-primary text-white rounded-top-4 d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0"><i class="bi bi-stars"></i> Topic-Focused Summary ({{ target_lang|upper }})</h5>
+                            <button type="button" class="btn btn-sm btn-light copy-btn" data-copy-target="tr-summary-text"><i class="bi bi-clipboard"></i> Copy</button>
                         </div>
                         <div class="card-body">
-                            <p>{{ translated }}</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="row g-4 align-items-stretch">
-                <div class="col-md-6">
-                    <div class="card border-0 shadow-lg stylish-card mb-4" style="background: linear-gradient(120deg, #e7fff7 60%, #e7eaff 100%);">
-                        <div class="card-header bg-primary text-white rounded-top-4">
-                            <h4 class="mb-0"><i class="bi bi-stars"></i> Topic-Focused Summary ({{ target_lang|upper }})</h4>
-                        </div>
-                        <div class="card-body">
-                            <p>{{ translated_summary }}</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-md-6">
-                    <div class="card border-0 shadow-lg stylish-card mb-4" style="background: linear-gradient(120deg, #f7e7ff 60%, #e7f7ff 100%);">
-                        <div class="card-header bg-info text-white rounded-top-4">
-                            <h4 class="mb-0"><i class="bi bi-lightning-charge"></i> Short Summary</h4>
-                        </div>
-                        <div class="card-body">
-                            <p>{{ short_summary }}</p>
+                            <p id="tr-summary-text" class="mb-0" style="white-space: pre-line;">{{ translated_summary }}</p>
                         </div>
                     </div>
                 </div>
             </div>
-            <div class="row g-4 align-items-stretch">
+
+            <div class="row g-4 align-items-stretch mt-1">
                 <div class="col-md-6">
-                    <div class="card border-0 shadow-lg stylish-card mb-4" style="background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);">
+                    <div class="card border-0 shadow-lg stylish-card h-100" style="background: linear-gradient(120deg, #f7e7ff 60%, #e7f7ff 100%);">
+                        <div class="card-header bg-info text-white rounded-top-4 d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0"><i class="bi bi-lightning-charge"></i> Short Summary</h5>
+                            <button type="button" class="btn btn-sm btn-light copy-btn" data-copy-target="short-summary-text"><i class="bi bi-clipboard"></i> Copy</button>
+                        </div>
+                        <div class="card-body">
+                            <p id="short-summary-text" class="mb-0">{{ short_summary }}</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-lg stylish-card h-100" style="background: linear-gradient(120deg, #fffbe7 60%, #ffe7e7 100%);">
+                        <div class="card-header bg-warning text-dark rounded-top-4 d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0"><i class="bi bi-translate"></i> Full Translation ({{ target_lang|upper }})</h5>
+                            <button type="button" class="btn btn-sm btn-dark copy-btn" data-copy-target="full-translated-text"><i class="bi bi-clipboard"></i> Copy</button>
+                        </div>
+                        <div class="card-body">
+                            <p id="full-translated-text" class="mb-0" style="white-space: pre-line;">{{ translated[:1200] }}{% if translated|length > 1200 %}...{% endif %}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4 align-items-stretch mt-1">
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-lg stylish-card h-100" style="background: linear-gradient(120deg, #eef2ff 60%, #fdf4ff 100%);">
+                        <div class="card-header bg-dark text-white rounded-top-4 d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0"><i class="bi bi-robot"></i> AI Content Detection</h5>
+                            {% if ai_detection %}
+                                <span class="badge rounded-pill {% if ai_detection.ai_score >= 60 %}bg-danger{% elif ai_detection.ai_score >= 30 %}bg-warning text-dark{% else %}bg-success{% endif %}">
+                                    {{ ai_detection.verdict }}
+                                </span>
+                            {% endif %}
+                        </div>
+                        <div class="card-body">
+                            {% if ai_detection %}
+                                {% set ai_pct = ai_detection.ai_score %}
+                                <div class="d-flex justify-content-between mb-1 fw-semibold">
+                                    <span>AI-Generated Likelihood</span>
+                                    <span>{{ ai_pct }}%</span>
+                                </div>
+                                <div class="progress mb-3" style="height: 14px; border-radius: 1rem;">
+                                    <div class="progress-bar {% if ai_pct >= 60 %}bg-danger{% elif ai_pct >= 30 %}bg-warning{% else %}bg-success{% endif %}"
+                                         role="progressbar"
+                                         style="width: {{ ai_pct }}%;"
+                                         aria-valuenow="{{ ai_pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+                                </div>
+                                {% if ai_detection.signals and ai_detection.signals|length > 0 %}
+                                    <div class="small fw-semibold mb-1 text-secondary">Detected Signals:</div>
+                                    <ul class="small mb-0 ps-3">
+                                        {% for sig in ai_detection.signals %}
+                                            <li class="mb-1">{{ sig }}</li>
+                                        {% endfor %}
+                                    </ul>
+                                {% else %}
+                                    <p class="small text-muted mb-0">No strong AI formatting, phrasing, or stylometric patterns detected.</p>
+                                {% endif %}
+                            {% else %}
+                                <p class="small text-muted mb-0">AI detection unavailable.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="card border-0 shadow-lg stylish-card h-100" style="background: linear-gradient(120deg, #ffe7e7 60%, #fffbe7 100%);">
+                        <div class="card-header bg-danger text-white rounded-top-4 d-flex justify-content-between align-items-center">
+                            <h5 class="mb-0"><i class="bi bi-shield-check"></i> Plagiarism &amp; Originality</h5>
+                            {% if plagiarism %}
+                                <span class="badge rounded-pill {% if plagiarism.originality_score < 50 %}bg-dark{% elif plagiarism.originality_score < 75 %}bg-warning text-dark{% else %}bg-success{% endif %}">
+                                    Originality: {{ plagiarism.originality_score }}%
+                                </span>
+                            {% endif %}
+                        </div>
+                        <div class="card-body">
+                            {% if plagiarism %}
+                                <div class="d-flex justify-content-between mb-1 small fw-semibold">
+                                    <span>Estimated Originality</span>
+                                    <span>{{ plagiarism.originality_score }}%</span>
+                                </div>
+                                <div class="progress mb-2" style="height: 12px; border-radius: 1rem;">
+                                    <div class="progress-bar {% if plagiarism.originality_score < 50 %}bg-danger{% elif plagiarism.originality_score < 75 %}bg-warning{% else %}bg-success{% endif %}"
+                                         role="progressbar"
+                                         style="width: {{ plagiarism.originality_score }}%;"></div>
+                                </div>
+                                <div class="d-flex justify-content-between small text-muted mb-3">
+                                    <span>Plagiarism / Source Overlap: <b>{{ plagiarism.plagiarism_score }}%</b></span>
+                                    <span>{% if plagiarism.web_checked %}<i class="bi bi-globe"></i> Web Checked{% else %}<i class="bi bi-pc-display"></i> Local Check{% endif %}</span>
+                                </div>
+
+                                {% if plagiarism.plagiarized %}
+                                    <div class="alert alert-danger py-2 px-3 small mb-2">
+                                        <i class="bi bi-exclamation-triangle"></i> <b>Flags Raised:</b> {{ plagiarism.details }}
+                                    </div>
+                                {% else %}
+                                    <div class="alert alert-success py-2 px-3 small mb-2">
+                                        <i class="bi bi-shield-check"></i> {{ plagiarism.details }}
+                                    </div>
+                                {% endif %}
+
+                                {% if plagiarism.sources and plagiarism.sources|length > 0 %}
+                                    <div class="small fw-semibold mb-1">Matched / Referenced Sources:</div>
+                                    <ul class="small mb-0 ps-3" style="word-break: break-all;">
+                                        {% for src in plagiarism.sources %}
+                                            <li>
+                                                {% if src.startswith('http://') or src.startswith('https://') %}
+                                                    <a href="{{ src }}" target="_blank" rel="noopener noreferrer">{{ src }}</a>
+                                                {% else %}
+                                                    {{ src }}
+                                                {% endif %}
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-4 align-items-stretch mt-1">
+                <div class="col-md-12">
+                    <div class="card border-0 shadow-lg stylish-card" style="background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);">
                         <div class="card-header bg-dark text-white rounded-top-4">
-                            <h4 class="mb-0"><i class="bi bi-tags"></i> Summary Keywords</h4>
+                            <h5 class="mb-0"><i class="bi bi-tags"></i> Summary Keywords</h5>
                         </div>
-                        <div class="card-body">
+                        <div class="card-body d-flex align-items-center justify-content-center">
                             {% if keywords and keywords|length > 0 %}
                                 <div class="d-flex flex-wrap gap-2 justify-content-center">
                                     {% for kw in keywords %}
-                                        <span class="badge rounded-pill shadow-lg" style="background: linear-gradient(135deg, #ffb347 0%, #ffcc33 100%); color: #333; font-size: 1.1rem; padding: 0.7em 1.4em; letter-spacing: 0.5px;">
+                                        <span class="badge rounded-pill shadow-sm" style="background: linear-gradient(135deg, #ffb347 0%, #ffcc33 100%); color: #333; font-size: 1rem; padding: 0.55em 1.15em; letter-spacing: 0.3px;">
                                             <i class="bi bi-hash"></i> {{ kw }}
                                         </span>
                                     {% endfor %}
                                 </div>
                             {% else %}
-                                <div class="text-center text-white-50 fs-5 py-3">
-                                    <i class="bi bi-emoji-frown"></i> No keywords found for this summary.
+                                <div class="text-center text-white-50 fs-5 py-2">
+                                    No keywords found for this summary.
                                 </div>
                             {% endif %}
                         </div>
                     </div>
                 </div>
-                <div class="col-md-6">
-                    <div class="card border-0 shadow-lg stylish-card mb-4" style="background: linear-gradient(120deg, #ffe7e7 60%, #fffbe7 100%);">
-                        <div class="card-header bg-danger text-white rounded-top-4">
-                            <h4 class="mb-0"><i class="bi bi-shield-exclamation"></i> Plagiarism Check</h4>
-                        </div>
-                        <div class="card-body">
-                            {% if plagiarism and plagiarism.plagiarized %}
-                                <div class="alert alert-danger mb-2"><i class="bi bi-exclamation-triangle"></i> <b>Potential plagiarism detected!</b></div>
-                                <div class="mb-2">Possible sources:</div>
-                                <ul>
-                                    {% for src in plagiarism.sources %}
-                                        <li><a href="{{ src }}" target="_blank">{{ src }}</a></li>
-                                    {% endfor %}
-                                </ul>
-                            {% else %}
-                                <div class="alert alert-success mb-0"><i class="bi bi-shield-check"></i> No plagiarism detected.</div>
-                            {% endif %}
-                        </div>
-                    </div>
-                </div>
             </div>
+
             <div class="text-center mt-5">
-                <a href="/" class="btn btn-lg btn-gradient rounded-pill px-5 py-3 fs-4 shadow"><i class="bi bi-arrow-left-circle"></i> Process Another Article</a>
+                <a href="/" class="btn btn-lg btn-gradient rounded-pill px-5 py-3 fs-5 shadow">
+                    <i class="bi bi-arrow-left-circle"></i> Process Another Article
+                </a>
             </div>
         </div>
     </div>
 </div>
-<style>
-.btn-gradient {
-    background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
-    color: #fff;
-    border: none;
-    transition: box-shadow 0.2s;
-    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.10);
-}
-.btn-gradient:hover {
-    background: linear-gradient(90deg, #5a6fd6 0%, #6a4190 100%);
-    color: #fff;
-    box-shadow: 0 4px 16px rgba(102, 126, 234, 0.18);
-}
-.stylish-card {
-    border-radius: 1.5rem;
-    overflow: hidden;
-}
-</style>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('.copy-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        const targetId = btn.getAttribute('data-copy-target');
+        const el = document.getElementById(targetId);
+        if (!el || !navigator.clipboard) return;
+        navigator.clipboard.writeText(el.innerText).then(function() {
+            const orig = btn.innerHTML;
+            btn.innerHTML = '<i class="bi bi-check2"></i> Copied';
+            setTimeout(function() { btn.innerHTML = orig; }, 1500);
+        });
+    });
+});
+</script>
 {% endblock %}

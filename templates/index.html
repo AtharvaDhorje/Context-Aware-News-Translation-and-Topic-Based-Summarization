@@ -3,64 +3,121 @@
 {% block title %}Home - NLP News App{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center align-items-center min-vh-100">
-    <div class="col-lg-7 col-md-9">
+<div class="row justify-content-center align-items-center py-3">
+    <div class="col-lg-8 col-md-10">
         <div class="card shadow-lg border-0" style="background: linear-gradient(135deg, #f8fafc 0%, #e0e7ff 100%);">
             <div class="card-header text-center py-4" style="background: linear-gradient(90deg, #667eea 0%, #764ba2 100%); border-radius: 1rem 1rem 0 0;">
                 <h2 class="fw-bold text-white mb-1"><i class="bi bi-globe2"></i> NLP News App</h2>
-                <p class="text-white-50 mb-0">Context-Aware News Translation & Summarization</p>
+                <p class="text-white-50 mb-0">Context-Aware News Translation &amp; Topic-Based Summarization</p>
             </div>
             <div class="card-body p-4">
-                <form method="POST" enctype="multipart/form-data">
+                <form method="POST" enctype="multipart/form-data" id="nlpForm">
                     <div class="mb-3">
                         <label for="url" class="form-label fw-semibold"><i class="bi bi-link-45deg"></i> Website URL</label>
-                        <input type="url" class="form-control rounded-pill" id="url" name="url" placeholder="https://example.com/article">
+                        <input type="text" class="form-control rounded-pill" id="url" name="url" placeholder="https://example.com/news-article">
                     </div>
+
                     <div class="text-center my-2 fw-bold text-secondary">OR</div>
+
                     <div class="mb-3">
-                        <label for="text" class="form-label fw-semibold"><i class="bi bi-file-earmark-text"></i> Article Text</label>
-                        <textarea class="form-control rounded-4" id="text" name="text" rows="6" placeholder="Paste your news article here..."></textarea>
+                        <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
+                            <label for="text" class="form-label fw-semibold mb-0"><i class="bi bi-file-earmark-text"></i> Article Text</label>
+                            <div class="d-flex gap-1 flex-wrap">
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill sample-btn" data-sample="tech">Tech Sample</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill sample-btn" data-sample="finance">Finance Sample</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill sample-btn" data-sample="sports">Sports Sample</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill sample-btn" data-sample="politics">Politics Sample</button>
+                            </div>
+                        </div>
+                        <textarea class="form-control rounded-4" id="text" name="text" rows="6" placeholder="Paste your news article here (English or any other language)..."></textarea>
                     </div>
+
                     <div class="mb-3">
-                        <label for="file" class="form-label fw-semibold"><i class="bi bi-upload"></i> Or Upload .txt File</label>
-                        <input type="file" class="form-control rounded-pill" id="file" name="file" accept=".txt">
+                        <label for="file" class="form-label fw-semibold"><i class="bi bi-upload"></i> Or Upload Text File (.txt, .md, .csv, .html)</label>
+                        <input type="file" class="form-control rounded-pill" id="file" name="file" accept=".txt,.md,.csv,.html,.htm">
                     </div>
 
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label for="target_lang" class="form-label fw-semibold"><i class="bi bi-translate"></i> Target Language</label>
                             <select class="form-select rounded-pill" id="target_lang" name="target_lang">
-                                <option value="fr">French</option>
-                                <option value="es">Spanish</option>
-                                <option value="de">German</option>
-                                <option value="it">Italian</option>
-                                <option value="hi">Hindi</option>
-                                <option value="zh">Chinese</option>
+                                <option value="fr" selected>French (FR)</option>
+                                <option value="es">Spanish (ES)</option>
+                                <option value="de">German (DE)</option>
+                                <option value="it">Italian (IT)</option>
+                                <option value="hi">Hindi (HI)</option>
+                                <option value="zh">Chinese (ZH)</option>
+                                <option value="en">English (EN)</option>
+                                <option value="pt">Portuguese (PT)</option>
+                                <option value="ja">Japanese (JA)</option>
+                                <option value="ar">Arabic (AR)</option>
+                                <option value="ru">Russian (RU)</option>
                             </select>
                         </div>
                         <div class="col-md-6 mb-3">
-                            <label for="topic" class="form-label fw-semibold"><i class="bi bi-lightbulb"></i> Topic</label>
+                            <label for="topic" class="form-label fw-semibold"><i class="bi bi-lightbulb"></i> Topic Focus</label>
                             <select class="form-select rounded-pill" id="topic" name="topic">
-                                <option value="auto">Auto-Detect</option>
+                                <option value="auto" selected>Auto-Detect</option>
                                 <option value="politics">Politics</option>
                                 <option value="sports">Sports</option>
                                 <option value="finance">Finance</option>
                                 <option value="technology">Technology</option>
+                                <option value="science">Science</option>
+                                <option value="health">Health</option>
+                                <option value="entertainment">Entertainment</option>
                             </select>
                         </div>
                     </div>
 
-                    <div class="mb-3">
+                    <div class="mb-4">
                         <label for="translate_stage" class="form-label fw-semibold"><i class="bi bi-arrow-repeat"></i> Translation Stage</label>
                         <select class="form-select rounded-pill" id="translate_stage" name="translate_stage">
-                            <option value="after">Translate After Summarization</option>
+                            <option value="after" selected>Translate After Summarization (Recommended)</option>
                             <option value="before">Translate Before Summarization</option>
                         </select>
                     </div>
-                    <button type="submit" class="btn btn-primary w-100 rounded-pill py-2 fs-5 shadow-sm"><i class="bi bi-play-circle"></i> Process Article</button>
+
+                    <button type="submit" id="submitBtn" class="btn btn-primary w-100 rounded-pill py-2 fs-5 shadow-sm">
+                        <i class="bi bi-play-circle"></i> Process Article
+                    </button>
                 </form>
             </div>
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+    const samples = {
+        tech: "Global semiconductor manufacturers announced a major breakthrough in energy-efficient artificial intelligence chips on Tuesday. Researchers revealed that the new 2-nanometer processor architecture reduces data center power consumption by 40 percent while doubling neural network inference speed. Cloud computing providers across Silicon Valley said they will deploy the hardware in next-generation servers starting next quarter. Industry analysts expect the innovation to accelerate open-source AI software development and lower operating costs for startups worldwide. Meanwhile, cybersecurity experts emphasized that hardware-level encryption built into the chips will strengthen protection against ransomware attacks.",
+        finance: "Global stock markets rallied on Wednesday after the central bank signaled that interest rates could be lowered later this year as inflation continues to cool. The benchmark index climbed 2.4 percent, led by strong quarterly earnings from major banking and technology firms. Economists noted that steady GDP growth and resilient consumer spending have reduced fears of an imminent recession. Bond yields dipped across European and Asian markets while investors shifted capital into high-growth equities. Analysts warned, however, that ongoing trade tariffs and currency volatility could still weigh on corporate profit margins in the coming quarters.",
+        sports: "The national football team secured a dramatic 3-2 victory in the championship final on Sunday night before a packed stadium of 75,000 fans. Striker Marcus Silva scored two crucial goals in the second half, including an 88th-minute winner assisted by the team captain. The head coach praised the players' discipline and stamina throughout the grueling tournament, noting that defensive adjustments after halftime changed the momentum of the match. Goalkeeper Elena Costa made five decisive saves to preserve the lead in stoppage time. With this trophy, the squad qualifies automatically for next year's international league finals.",
+        politics: "Lawmakers in parliament passed a landmark clean-energy legislation bill on Thursday following weeks of intensive debate across party coalitions. The policy allocates 15 billion dollars toward grid modernization, rural broadband, and regional transit infrastructure over the next five years. The prime minister hailed the vote as a historic compromise that balances environmental commitments with economic competitiveness. Opposition leaders called for stricter oversight of cabinet spending and promised amendments during the senate review phase. Diplomatic observers noted that the new framework also strengthens international climate treaty obligations ahead of next month's global summit."
+    };
+
+    document.querySelectorAll('.sample-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const key = btn.getAttribute('data-sample');
+            const textarea = document.getElementById('text');
+            const urlInput = document.getElementById('url');
+            if (samples[key] && textarea) {
+                textarea.value = samples[key];
+                if (urlInput) urlInput.value = '';
+                textarea.focus();
+            }
+        });
+    });
+
+    const form = document.getElementById('nlpForm');
+    const submitBtn = document.getElementById('submitBtn');
+    if (form && submitBtn) {
+        form.addEventListener('submit', function() {
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> Processing Article...';
+        });
+    }
+})();
+</script>
 {% endblock %}
